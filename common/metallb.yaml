@@ -1,0 +1,80 @@
+# Copyright 2025 Defense Unicorns
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Defense-Unicorns-Commercial
+
+apiVersion: zarf.dev/v1beta1
+kind: ZarfComponentConfig
+metadata:
+  name: metallb
+  description: Shared MetalLB components
+component:
+  charts:
+    - name: metallb
+      local:
+        path: ../charts/vendor/metallb-0.16.2.tgz
+      namespace: metallb-system
+      valuesFiles:
+        - path: ../values/common-values.yaml
+      values:
+        - sourcePath: .metallb
+          targetPath: .
+          excludePaths:
+            - .metallb.imagePullSecrets
+            - .metallb.controller.image
+            - .metallb.controller.securityContext
+            - .metallb.speaker.image
+            - .metallb.speaker.securityContext
+            - .metallb.speaker.frr.image
+            - .metallb.crds
+            - .metallb.frr-k8s.frrk8s.image
+            - .metallb.frr-k8s.frrk8s.frr.image
+            - .metallb.frr-k8s.crds
+      serverSideApply: "true"
+    - name: addresspools
+      local:
+        path: ../charts/addresspools
+      namespace: metallb-system
+      values:
+        - sourcePath: .addresspools
+          targetPath: .
+      serverSideApply: "false"
+  actions:
+    onDeploy:
+      before:
+        - description: Validate address pool configuration
+          enableTemplating: true
+          cmd: |
+            {{- $pools := .Values.addresspools | default (dict) }}
+            {{- $pool := index (index $pools "default" | default (dict)) "ipAddressPoolCIDR" }}
+            {{- $admin := index (index $pools "adminIngress" | default (dict)) "ipAddressPool" }}
+            {{- $tenant := index (index $pools "tenantIngress" | default (dict)) "ipAddressPool" }}
+            {{- if or $pool (and $admin $tenant) }}
+            :
+            {{- else }}
+            echo "Set addresspools.default.ipAddressPoolCIDR or both admin and tenant gateway addresses." >&2
+            exit 1
+            {{- end }}
+        - cmd: |
+            ./zarf tools kubectl annotate secret -n metallb-system metallb-webhook-cert meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate secret -n metallb-system metallb-webhook-cert meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate configmap -n metallb-system metallb-excludel2 meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate configmap -n metallb-system metallb-excludel2 meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition bfdprofiles.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition bfdprofiles.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition bgpadvertisements.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition bgpadvertisements.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition bgppeers.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition bgppeers.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition communities.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition communities.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition ipaddresspools.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition ipaddresspools.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition l2advertisements.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition l2advertisements.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition servicel2statuses.metallb.io meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate customresourcedefinition servicel2statuses.metallb.io meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl annotate validatingwebhookconfiguration metallb-webhook-configuration meta.helm.sh/release-name=metallb --overwrite=true || true
+            ./zarf tools kubectl annotate validatingwebhookconfiguration metallb-webhook-configuration meta.helm.sh/release-namespace=metallb-system --overwrite=true || true
+            ./zarf tools kubectl delete daemonset -n metallb-system speaker || true
+            ./zarf tools kubectl delete deployment -n metallb-system controller || true
+            ./zarf tools kubectl delete service -n metallb-system metallb-webhook-service || true
+          description: Fix Helm ownership metadata for backwards compat w/v0.1.2

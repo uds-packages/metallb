@@ -6,6 +6,7 @@ name: Scan
 on:
   # This workflow is triggered on pull requests to the main branch.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - zarf.yaml
       - releaser.yaml
@@ -13,6 +14,8 @@ on:
 
 jobs:
   scan:
+    # Start scanning when the draft is ready for review.
+    if: ${{ !github.event.pull_request.draft }}
     permissions:
       contents: read # Allows reading the content of the repository.
       packages: read # Allows reading the content of the repository's packages.
