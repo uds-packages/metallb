@@ -59,7 +59,6 @@ Packages are signed from the following versions onwards:
 | Flavor | First Signed Version |
 | --- | --- |
 | `upstream` | `0.16.1-uds.6` |
-| `registry1` | `0.16.1-uds.38` |
 | `unicorn` | `0.16.1-uds.38` |
 
 To verify a package, follow the below example:
